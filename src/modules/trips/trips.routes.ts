@@ -113,6 +113,23 @@ tripsRouter.patch('/:id', validate(updateTripSchema), async (req, res) => {
   res.json({ ...trip, budget: serializeBudget(trip.budget) });
 });
 
+tripsRouter.delete('/:id', validate(tripIdSchema), async (req, res) => {
+  const existing = await prisma.trip.findFirst({
+    where: { id: String(req.params.id), ...tripWhere(req.user!) },
+  });
+  if (!existing) throw new AppError(404, 'Trip not found');
+  if (existing.status === 'APPROVED') {
+    throw new AppError(400, 'Approved trips cannot be deleted');
+  }
+
+  await prisma.$transaction([
+    prisma.expense.deleteMany({ where: { tripId: existing.id } }),
+    prisma.trip.delete({ where: { id: existing.id } }),
+  ]);
+
+  res.status(204).send();
+});
+
 tripsRouter.post('/:id/close', validate(closeTripSchema), async (req, res) => {
   const existing = await prisma.trip.findFirst({
     where: { id: String(req.params.id), ...tripWhere(req.user!) },
